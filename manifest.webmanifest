@@ -1,0 +1,6 @@
+{
+  "name":"Игровая полка","short_name":"Полка","lang":"ru",
+  "id":"./","scope":"./","start_url":"./","display":"standalone",
+  "background_color":"#f5f5f1","theme_color":"#19263c",
+  "icons":[{"src":"icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any"}]
+}
