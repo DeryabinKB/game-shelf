@@ -118,7 +118,7 @@ function redraw(){
  $('order').hidden=mod;
  const cats=mod?games.flatMap(g=>g.mods.map(m=>m.kind)):games.map(g=>g.genre);
  options('genre',[...new Set(cats.filter(Boolean))].sort().map(f=>[f,f]),mod?'Все типы':'Все жанры');
- options('source',mod?[['work','Мои из Steam'],['workshop','Workshop'],['nexus','Nexus Mods'],['ok','GOG · работает'],['fail','GOG · не работает'],['partial','GOG · частично'],['unknown','GOG · без проверки']]:[['gog','Есть на GOG'],['steam','Есть в Steam'],['mods','С дополнениями'],['work','Мои из Steam']],'Все источники');
+ options('source',mod?[['work','Мои из Steam'],['workshop','Workshop'],['nexus','Nexus Mods'],['ok','GOG · работает'],['fail','GOG · не работает'],['partial','GOG · частично'],['unknown','GOG · без проверки']]:[['gog','Есть на GOG'],['steam','Есть в Steam'],['mods','С дополнениями'],['work','Мои из Steam'],...(pc.native?[['installed','На этом ПК']]:[])],'Все источники');
  drawResults();
 }
 function cover(g){
@@ -131,7 +131,7 @@ function card(g){
  return '<article class="card">'+btn('view',cover(g)+'<strong>'+esc(g.name)+'</strong>',g.id,'cardOpen')+
  '<div class="meta"><span>'+esc(g.genre||'Без жанра')+'</span>'+btn('lists',svg('more'),g.id,'dots','Выбрать списки')+'</div>'+
  '<div class="cardFoot">'+g.links.slice(0,2).map(storeLink).join('')+btn(g.mods.length?'viewMods':'addMod',modsOf(g),g.id,'see')+'</div>'+
- btn('fav',svg('star'),g.id,'star'+(marked?' marked':''),marked?'Убрать из избранного':'В избранное')+'</article>';
+ pc.launch(g,true)+btn('fav',svg('star'),g.id,'star'+(marked?' marked':''),marked?'Убрать из избранного':'В избранное')+'</article>';
 }
 function modRow(g,m){
  const tag=m.status||'Не проверял';
@@ -154,7 +154,7 @@ function drawResults(){
   const key=normalize([g.name,g.steam,g.genre,g.alias].join(' '));
   const matchMod=m=>!tokens.length||matches(key+' '+normalize([m.title,m.kind,m.workshop,m.url,m.note].join(' ')));
   if(!mod){
-   if(f&&g.genre!==f||s==='gog'&&!g.links.some(l=>/^(www\.)?gog\.com$/.test(new URL(l.url).hostname))||s==='steam'&&!g.steam||s==='mods'&&!g.mods.length||s==='work'&&!g.mods.some(m=>m.workshop))continue;
+   if(s==='installed'&&!pc.installed(g.id)||f&&g.genre!==f||s==='gog'&&!g.links.some(l=>/^(www\.)?gog\.com$/.test(new URL(l.url).hostname))||s==='steam'&&!g.steam||s==='mods'&&!g.mods.length||s==='work'&&!g.mods.some(m=>m.workshop))continue;
    if(!matches(key)&&!g.mods.some(matchMod))continue;
    sections.push(card(g));total++;
   }else{
@@ -210,7 +210,7 @@ function showGame(id,mods=false){
  const scroll=$('view').open?$('view').scrollTop:0;
  modal('view',g.name,'<div class="spread wrap">'+btn('editGame','Изменить игру',id,'btn')+btn('lists','Списки',id,'btn')+btn('fav',g.lists.includes('fav')?'★ В избранном':'☆ В избранное',id,'btn')+'</div>'+
  '<p class="muted">'+esc([g.genre,g.steam?'Steam AppID '+g.steam:'',...db.lists.filter(l=>g.lists.includes(l.id)).map(l=>l.name)].filter(Boolean).join(' · '))+'</p>'+
- '<div class="buttons">'+g.links.map(storeLink).join('')+'</div>'+(g.note?'<p class="note">'+esc(g.note)+'</p>':'')+
+ pc.panel(g)+'<div class="buttons">'+g.links.map(storeLink).join('')+'</div>'+(g.note?'<p class="note">'+esc(g.note)+'</p>':'')+
  '<details class="help"><summary>Перенос модов в GOG</summary><p>'+esc(hint)+'</p></details>'+
  '<div class="spread" id="modHeading"><h3>Моды и DLC · '+g.mods.length+'</h3>'+btn('addMod','+ Мод',id,'btn hot')+'</div>'+
  (g.mods.map(m=>modRow(g,m)).join('')||'<p class="muted">Добавь свою ссылку или импортируй моды из Steam.</p>'));
@@ -335,12 +335,13 @@ function share(){
 }
 function dataDialog(){
  closeRail();
- modal('editor','Данные и копии','<p>Полка хранится в этом браузере на этом устройстве. После очистки данных сайта изменения пропадут. Между компьютерами переноси JSON вручную.</p>'+
+ modal('editor','Данные и копии','<p>'+pc.hint+' После очистки данных сайта изменения пропадут. В JSON не входят папки игр и адреса загрузок Windows.</p>'+
  (damaged?'<p class="note">Повреждённые данные можно скачать перед восстановлением.</p>':'')+
  '<div class="buttons">'+btn('backup','Скачать JSON','','btn hot')+'<label class="btn">Открыть JSON<input type="file" id="restore" accept=".json" hidden></label></div>'+
  '<p class="muted">JSON содержит все заметки и твои данные о модах. Для друзей нажми «Поделиться» на нужном списке.</p>'+
- '<h3>Как открыть без сети</h3><p>Сохрани ссылку в закладках и проверь повторный запуск после отключения сети. Можно добавить приложение на главный экран браузера.</p>'+
- '<h3>О приложении</h3><p class="muted">Игровая полка 1.0 · Каталог за декабрь 2026 г. Изображения игр со страниц Steam. Наличие ссылки не гарантирует работу игры без сети.</p>'+btn('defaults','Восстановить начальный каталог','','danger'));
+ (pc.native?'<p>Для работы без сети запусти GameShelf.exe. Установленные игры могут требовать входа в магазин.</p>':'<h3>Как открыть без сети</h3><p>Сохрани ссылку в закладках и проверь повторный запуск после отключения сети.</p>')+
+ '<h3>О приложении</h3><p class="muted">Игровая полка 1.1 · Каталог за декабрь 2026 г. Изображения игр со страниц Steam. Наличие ссылки не гарантирует работу игры без сети.</p>'+(pc.native?'<details><summary>Лицензии компонентов</summary><pre id="licenses"></pre></details>':'')+btn('defaults','Восстановить начальный каталог','','danger'));
+ if(pc.native)fetch('/NOTICE.txt').then(r=>r.text()).then(s=>{if($('licenses'))$('licenses').textContent=s}).catch(()=>{});
  $('restore').onchange=async e=>{
   const file=e.target.files[0];if(!file)return;
   try{
@@ -469,7 +470,9 @@ $('q').oninput=drawResults;
 for(const el of ['source','genre','order'])$(el).onchange=drawResults;
 $('reset').onclick=()=>{resetFilters();drawResults()};
 window.addEventListener('storage',e=>{if(e.key===KEY&&e.newValue!==raw)toast('Полка изменена в другой вкладке. Обнови страницу.')});
+const pc=makePC({esc,link,game,redraw,showGame,active:()=>active,toast,confirmIt});
 redraw();
+pc.setup();
 if(damaged||!disk)dataDialog();
-if(location.protocol!=='file:'&&'serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>toast('Для запуска без сети скачай переносимую версию.'));
+if(!pc.native&&location.protocol!=='file:'&&'serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>toast('Для запуска без сети скачай переносимую версию.'));
 })();

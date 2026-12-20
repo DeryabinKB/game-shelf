@@ -167,3 +167,25 @@ main{padding:20px 4% 60px;margin:0}
 #listBar button{padding:4px 0;font-size:13px}
 #menu{width:26px;height:40px}
 }
+#pcBadge{font-size:13px;color:#bfd0e9;margin:0 6px 12px}
+#rail .downloadPC{font-size:13px;color:#fff4db;white-space:normal;background:#314460;border-color:#516684;text-align:center;padding:8px 10px}
+.playQuick{position:absolute;top:8px;left:8px;display:grid;place-items:center;width:34px;height:34px;border-radius:50%;border:1px solid #ffffff70;background:#10203ce3;color:#fff}
+.playQuick:hover{background:#ff754e;color:#231408}
+.playMain{background:#213b61;border-color:#213b61;color:#fff}
+.playMain:hover{text-decoration:none;filter:brightness(1.13)}
+#licenses{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}
+.pcPanel{border-radius:13px;padding:14px;background:#f0f4f9;margin:15px 0}
+.pcPanel p,.pcPanel small{font-size:14px;line-height:1.45;color:#354b64}
+.pcPanel small{display:block;margin-top:8px;font-size:13px}
+.pcPanel code{display:block;overflow-wrap:anywhere;user-select:all;padding:4px 0;color:#41536a}
+.pcPanel summary{font-weight:650;color:#1b467b}
+.pcPanel .btn{font-size:14px;padding:8px 11px;min-height:38px}
+.downloads{border-top:1px solid #d5dfe9;margin-top:14px;padding-top:12px}
+.downloads .field{margin-bottom:8px}
+.downloads select{flex:1;min-width:145px}
+.fileCard{background:white;border-radius:12px;padding:12px;margin:9px 0;overflow-wrap:anywhere}
+.fileCard small{margin:4px 0 10px}.fileCard details{font-size:13px;margin-top:10px}
+#pcTask{width:min(94vw,480px)}
+#pcBar{width:100%;height:13px;accent-color:#e65632}
+#pcDetail{font-size:14px;color:#52637c}
+@media(max-width:580px){.playQuick{width:30px;height:30px;top:4px;left:4px}.playQuick svg{width:15px}.pcPanel{padding:10px}.pcPanel .btn{font-size:13px}.pcPanel .buttons{gap:7px}}

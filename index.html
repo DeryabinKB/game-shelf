@@ -15,6 +15,7 @@
 <div class="sidehead">Мои списки <button id="newList" title="Создать список" aria-label="Создать список">+</button></div>
 <div id="lists"></div>
 <div class="bottom">
+<div id="pcBadge"></div>
 <button id="openData">Данные и копии</button>
 <small id="storage">Данные на устройстве</small>
 </div></aside>
@@ -36,7 +37,11 @@
 <div id="content"></div>
 <noscript>Для редактирования каталога открой приложение в браузере с JavaScript.</noscript>
 </main>
+<dialog id="pcTask" aria-labelledby="pcTitle">
+<div class="dialogHead"><h2 id="pcTitle"></h2></div>
+<div class="body"><p id="pcStep" role="status"></p><progress id="pcBar"></progress><p id="pcDetail"></p>
+<div class="formFoot"><button class="btn" id="pcStop">Закрыть</button></div></div></dialog>
 <dialog id="view"></dialog><dialog id="editor"></dialog><dialog id="ask"></dialog>
 <div id="toast" role="status" hidden></div>
-<script src="catalog.js"></script><script src="art.js"></script><script src="workshop.js"></script><script src="app.js"></script>
+<script src="catalog.js"></script><script src="art.js"></script><script src="workshop.js"></script><script src="pc.js"></script><script src="app.js"></script>
 </body></html>

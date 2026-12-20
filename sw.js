@@ -2,8 +2,8 @@
 // This scope can share an origin with another site. Only handle our bundled files.
 const root=new URL('./',self.location.href);
 const namespace='game-shelf:'+root.pathname+':';
-const cacheKey=namespace+'v1.0.0';
-const files=['./','index.html','app.js','style.css','catalog.js','art.js','workshop.js','icon.svg','manifest.webmanifest'].map(path=>new URL(path,root).href);
+const cacheKey=namespace+'v1.1.0';
+const files=['./','index.html','app.js','pc.js','style.css','catalog.js','art.js','workshop.js','icon.svg','manifest.webmanifest'].map(path=>new URL(path,root).href);
 self.addEventListener('install',e=>e.waitUntil((async()=>{
  const c=await caches.open(cacheKey);
  await c.addAll(files.map(u=>new Request(u,{cache:'reload'})));

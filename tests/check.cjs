@@ -9,6 +9,11 @@ const example='"AppWorkshop" { "appid" "294100" "WorkshopItemsInstalled" { "2009
  p.on('console',m=>{if(m.type()==='error')console.log(m.text().slice(0,125))});
  const url=process.argv[2]||'http://127.0.0.1:17818/';
  await p.goto(url,{timeout:25000});await p.waitForSelector('.card');
+ const desktop=await p.evaluate(()=>document.documentElement.hasAttribute('data-desktop'));
+ if(!desktop){
+  assert.match(await p.getAttribute('#pcBadge a','href'),/^https:\/\/github\.com\/DeryabinKB\/game-shelf\/releases\/download\/.*\/GameShelf\.exe$/);
+  assert.match(await p.locator('.playQuick').first().getAttribute('href'),/^steam:\/\/run\/\d+$/);
+ }
  const click=s=>p.click(s),fill=(name,val)=>p.fill('#editor [name='+name+']',val),save=()=>click('#editor [type=submit]');
  const read=()=>p.evaluate(()=>JSON.parse(localStorage.getItem('game-shelf:data:v1')));
  const acf=async()=>{await click('#steamOpen');await p.setInputFiles('#acf',{name:'appworkshop_294100.acf',mimeType:'text/plain',buffer:Buffer.from(example)})};
@@ -68,7 +73,7 @@ const example='"AppWorkshop" { "appid" "294100" "WorkshopItemsInstalled" { "2009
   assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth),360);
  }
  await click('#menu');await click('#lists [data-id=all]');
- if(url.startsWith('http')){
+ if(url.startsWith('http')&&!desktop){
   await p.waitForFunction(()=>!!navigator.serviceWorker.controller);
   await c.setOffline(true);await p.reload();await p.waitForSelector('.card');assert.ok(await read());
  }
