@@ -86,9 +86,11 @@ var kitItems = []kitItem{
 	{ID: "victoria", Group: toolDir, Title: "Victoria", Note: "Проверка поверхности HDD и SMART, медленные и битые сектора.", URL: "https://hdd.by/Victoria/Victoria537.zip", Unpack: "Victoria", Browser: true, Page: "https://hdd.by/victoria/"},
 	{ID: "cpuz", Group: toolDir, Title: "CPU-Z", Note: "Процессор, память и тайминги.", Page: "https://www.cpuid.com/softwares/cpu-z.html", Find: `/downloads/cpu-z/(cpu-z_[\d.]+-en\.zip)`, URL: "https://download.cpuid.com/cpu-z/$1", Unpack: "CPU-Z"},
 	{ID: "hwmonitor", Group: toolDir, Title: "HWMonitor", Note: "Простой монитор температур и напряжений.", Page: "https://www.cpuid.com/softwares/hwmonitor.html", Find: `/downloads/hwmonitor/(hwmonitor_[\d.]+\.zip)`, URL: "https://download.cpuid.com/hwmonitor/$1", Unpack: "HWMonitor"},
+	{ID: "prime95", Group: toolDir, Title: "Prime95", Note: "Стресс-тест процессора: «Torture test» → Small FFTs греет сильнее всего. Ошибки пишет в results.txt.", Page: "https://www.mersenne.org/download/", Find: `download\.mersenne\.ca/gimps/(v\d+/[\d.]+/p95v\d+b\d+\.win64\.zip)`, URL: "https://www.mersenne.org/download/software/$1", Unpack: "Prime95"},
+	{ID: "furmark", Group: toolDir, Title: "FurMark", Note: "Прогрев видеокарты. На ноутбуке с двумя видеокартами выбирай дискретную. Внутри есть GPU-Z.", Page: "https://www.geeks3d.com/furmark/downloads/", Find: `/dl/show/(\d+)`, URL: "https://www.geeks3d.com/dl/get/$1", Unpack: "FurMark", Browser: true},
+	{ID: "smartmontools", Group: toolDir, Title: "smartmontools", Note: "smartctl: полный SMART и журналы ошибок дисков, в том числе внешних USB. Самотест: smartctl -t short.", GitHub: "smartmontools/smartmontools", Asset: `smartmontools-[\d.]+\.win32-setup\.exe`, File: "smartmontools setup.exe", Page: "https://www.smartmontools.org/"},
 
 	{ID: "gpuz", Group: "Ссылки", Title: "GPU-Z", Note: "Видеокарта: шина, память, датчики. Сайт выдаёт файл только через браузер.", Page: "https://www.techpowerup.com/gpuz/"},
-	{ID: "furmark", Group: "Ссылки", Title: "FurMark", Note: "Прогрев видеокарты. Сайт выдаёт файл только через браузер.", Page: "https://www.geeks3d.com/furmark/"},
 	{ID: "memtest86", Group: "Ссылки", Title: "MemTest86", Note: "Проверка памяти с загрузочной флешки. Сайт выдаёт файл только через браузер.", Page: "https://www.memtest86.com/"},
 }
 
