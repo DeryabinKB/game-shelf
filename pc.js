@@ -5,7 +5,7 @@
 function makePC({esc,link,game,games,redraw,showGame,active,toast,confirmIt,modal,createGames,normalize}){
  const native=document.documentElement.hasAttribute('data-desktop');
  const $=id=>document.getElementById(id);
- const exe='https://github.com/DeryabinKB/game-shelf/releases/download/v1.3.0/GameShelf.exe';
+ const exe='https://github.com/DeryabinKB/game-shelf/releases/download/v1.4.0/GameShelf.exe';
  const steamGuide='https://help.steampowered.com/ru/faqs/view/4BD4-4528-6B2E-8327';
  const attr=(k,v)=>v===undefined||v===''?'':' data-'+k+'="'+esc(v)+'"';
  const button=(op,id,text,cls='btn',index=-1,title='',backup='')=>'<button type="button" class="'+cls+'" data-pc="'+op+'" data-index="'+index+'" data-game-id="'+esc(id)+'"'+attr('backup',backup)+(title?' title="'+esc(title)+'" aria-label="'+esc(title)+'"':'')+'>'+esc(text)+'</button>';
@@ -14,11 +14,11 @@ function makePC({esc,link,game,games,redraw,showGame,active,toast,confirmIt,moda
  const hint='У сайта и Windows-версии разные хранилища. Для переноса списка используй «Данные и копии» → JSON.';
  const stores={steam:'Steam',gog:'GOG',epic:'Epic Games',folder:'Папка'};
  // Ops that open a Windows picker first, show progress, or leave a result on screen.
- const picks=['bind','copy','unpack','scanfolder','picksaves','moddir','addmods','addmodfolder','vaultadd'];
- const long=['kit','kitupdate','check','copy','fetch','unpack','update','backup','restore','addmods','addmodfolder','workshop','install','scan','scanfolder','findsaves','backupall'];
- const report=['kit','kitupdate','check','copy','fetch','unpack','update','backup','restore','addmods','addmodfolder','workshop','install','backupall'];
- const opens=['openreport','openkit','openreports','kitinstall','launch','steam','folder','openroot','opensaves','openmods','opengamemods','openvault','openbackups'];
- const global=['kitinfo','kit','kitupdate','kitinstall','check','openreport','openkit','openreports','scan','scanfolder','adopt','vaultadd','vaultremove','vaultmain','openvault','backupall'];
+ const picks=['kitown','bind','copy','unpack','scanfolder','picksaves','moddir','addmods','addmodfolder','vaultadd'];
+ const long=['kitown','kitcopy','kitinstall','kit','kitupdate','check','copy','fetch','unpack','update','backup','restore','addmods','addmodfolder','workshop','install','scan','scanfolder','findsaves','backupall'];
+ const report=['kitown','kitcopy','kitinstall','kit','kitupdate','check','copy','fetch','unpack','update','backup','restore','addmods','addmodfolder','workshop','install','backupall'];
+ const opens=['openreport','openkit','openreports','launch','steam','folder','openroot','opensaves','openmods','opengamemods','openvault','openbackups'];
+ const global=['kitown','kitcopy','kitinfo','kit','kitupdate','kitinstall','check','openreport','openkit','openreports','scan','scanfolder','adopt','vaultadd','vaultremove','vaultmain','openvault','backupall'];
  let state={},vaults=[],found=[],controller=null,current=null,kit=null;
  const info={},spots={},openParts=new Set(['saves']);
  const slot=id=>Object.hasOwn(state,id)?state[id]:{};
@@ -124,7 +124,7 @@ function makePC({esc,link,game,games,redraw,showGame,active,toast,confirmIt,moda
   if(active()!==id||!$('pcInfo'))return;
   if(controller){if(tries>0)setTimeout(()=>loadInfo(id,tries-1),400);return}
   const ev=await run('info',id,{quiet:true});
-  if(!ev?.info)return;
+  if(!ev?.info||JSON.stringify(ev.info)===JSON.stringify(info[id]))return;
   info[id]=ev.info;
   const g=game(id);
   if(g&&active()===id&&$('pcInfo'))$('pcInfo').innerHTML=savesPart(g)+modsPart(g);
@@ -176,15 +176,16 @@ function makePC({esc,link,game,games,redraw,showGame,active,toast,confirmIt,moda
   box.scrollIntoView({block:'nearest'});
  }
  function kitHTML(){
-  if(!native)return '<section class="group help"><h2>Набор для ПК</h2><p>В Windows-версии полка собирает в хранилище библиотеки для игр (Visual C++, DirectX, .NET, XNA, OpenAL) с установкой одной кнопкой, программы диагностики (HWiNFO, CrystalDiskInfo, OCCT и другие) и делает отчёт о состоянии ПК: температуры, диски, память, видеокарта, ошибки за месяц.</p><div class="buttons">'+projectLink()+'</div></section>';
+  if(!native)return '<section class="group help"><h2>Набор для ПК</h2><p>В Windows-версии полка собирает в хранилище библиотеки для игр (Visual C++, DirectX, .NET, XNA, OpenAL) с установкой одной кнопкой, программы диагностики (HWiNFO, CrystalDiskInfo, OCCT и другие) и делает отчёт о состоянии ПК: температуры, диски, память, видеокарта, ошибки за месяц.</p><div class="buttons">'+projectLink()+'</div></section>'+
+   PC_LINKS.map(k=>'<section class="group"><h2>'+esc(k)+'</h2>'+KIT.filter(x=>x[0]===k).map(([,n,u,t])=>'<p>'+link(n,u)+'<br>'+esc(t)+'</p>').join('')+'</section>').join('');
   if(!kit)return '<section class="group"><p>Читаю набор…</p></section>';
   const st=Object.fromEntries((kit.State||[]).map(s=>[s.ID,s]));
   const day=t=>t?new Date(t*1000).toLocaleDateString('ru'):'';
   const row=it=>{
    const s=st[it.ID]||{},can=it.Group!=='Ссылки'&&it.ID!=='netfx3';
    return '<div class="copyRow"><span><b>'+esc(it.Title)+'</b>'+(it.Note?'<small>'+esc(it.Note)+'</small>':'')+
-    (can?'<small class="'+(s.Have?'okText':'')+'">'+(s.Have?'✓ '+esc(s.Name||'скачано')+(s.Size?' · '+size(s.Size):'')+(s.Date?' · '+day(s.Date):''):'Не скачано')+'</small>':it.ID==='netfx3'?'<small>Включается установщиком из Windows.</small>':'')+'</span><span class="buttons">'+
-    (it.Page?link('Сайт',it.Page,'see'):'')+(can&&kit.Dir?button('kit','',s.Have?'Обновить':'Скачать','see',-1,'',it.ID):'')+(s.Have&&it.Group==='Диагностика'?button('openkit','','Открыть','see',-1,'',it.ID):'')+'</span></div>';
+    (can?'<small class="'+(s.Have?'okText':'')+'">'+(s.Have?'✓ '+esc(s.Name||'скачано')+(s.Size?' · '+size(s.Size):'')+(s.Date?' · '+day(s.Date):''):'Не скачано')+'</small>':it.ID==='netfx3'?'<small>Включается из «Установить всё».</small>':'')+'</span><span class="buttons">'+
+    (it.Page?link('Сайт',it.Page,'see'):'')+(can&&kit.Dir?button('kit','',s.Have?'Обновить':'Скачать','see',-1,'',it.ID):'')+(s.Have&&it.Group!=='Библиотеки'?button('openkit','','Открыть','see',-1,'',it.ID):'')+'</span></div>';
   };
   const group=g=>(kit.Items||[]).filter(it=>it.Group===g).map(row).join('');
   const have=(kit.State||[]).filter(s=>s.Have).length,total=(kit.Items||[]).filter(it=>it.Group!=='Ссылки'&&it.ID!=='netfx3').length;
@@ -194,12 +195,18 @@ function makePC({esc,link,game,games,redraw,showGame,active,toast,confirmIt,moda
    '<p class="muted">С правами администратора видны SMART дисков и температура CPU. Для температуры CPU и вентиляторов платы один раз установи PawnIO из списка ниже. На ноутбуке запусти с внешнего диска <code>_Набор для ПК\\Проверка ПК.cmd</code> — отчёт ляжет в ту же папку «Отчёты», и оба будут видны здесь.</p>'+
    (reports?'<h3>Отчёты</h3>'+reports:'')+'</section>'+
    '<section class="group"><div class="spread"><h2>Набор программ</h2><small class="muted">'+have+' из '+total+'</small></div>'+
-   (kit.Dir?'<p>Папка: <code>'+esc(kit.Dir)+'</code></p><div class="buttons">'+button('kit','','Скачать недостающее','btn hot')+button('kitupdate','','Проверить обновления','btn')+button('openkit','','Открыть папку','see')+'</div>':
+   (kit.Dir?'<p>Папка: <code>'+esc(kit.Dir)+'</code></p><div class="buttons">'+button('kit','','Скачать всё','btn hot')+button('kitupdate','','Проверить обновления','btn')+button('openkit','','Открыть папку','see')+'</div>'+
+    (vaults.length>1?'<p class="muted">Перенести набор на другой диск: скопирую всю папку, потом сделай то хранилище основным.</p><div class="buttons">'+vaults.slice(1).map((v,k)=>button('kitcopy','','Скопировать набор в '+v,'btn',k+1)).join('')+'</div>':'<p class="muted">Чтобы перенести набор на внешний диск, добавь его в «Хранилища» — здесь появится кнопка копирования.</p>'):
     '<p class="note">'+esc(kit.DirErr||'')+' Набор складывается в основное хранилище, удобнее всего на внешнем диске.</p><div class="buttons">'+button('vaultadd','','Добавить хранилище','btn hot')+'</div>')+
    '<p class="muted">Только официальные источники: Microsoft, авторы программ, GitHub и SourceForge. Обновление скачивает файл, только если у источника вышла новая версия.</p>'+
-   '<div class="spread"><h3>Библиотеки для игр</h3>'+(kit.Dir?button('kitinstall','','Установить всё','btn hot'):'')+'</div>'+
-   '<p class="muted">«Установить всё» по очереди ставит скачанное в тихом режиме, с одним запросом прав администратора. Уже установленные версии установщики пропускают. Журнал — <code>установка.log</code>.</p>'+group('Библиотеки')+
-   '<h3>Диагностика</h3>'+group('Диагностика')+'<h3>Ещё полезное</h3>'+group('Ссылки')+'</section>';
+   '<div class="spread"><h3>Библиотеки для игр</h3>'+(kit.Dir?'<span class="buttons">'+button('kit','','Скачать всё','btn',-1,'Скачать все библиотеки','@lib')+button('kitinstall','','Установить всё','btn hot')+'</span>':'')+'</div>'+
+   '<p class="muted">«Установить всё» докачает недостающее и по очереди поставит библиотеки в тихом режиме, с одним запросом прав администратора. Уже установленные версии установщики пропускают. Журнал — <code>установка.log</code>.</p>'+group('Библиотеки')+
+   '<div class="spread"><h3>Программы для игр и модов</h3>'+(kit.Dir?button('kit','','Скачать всё','btn',-1,'Скачать все программы','@prog'):'')+'</div>'+
+   '<p class="muted">Установщики последних версий: поставишь на любом ПК без интернета.</p>'+group('Программы')+
+   '<div class="spread"><h3>Диагностика</h3>'+(kit.Dir?button('kit','','Скачать всё','btn',-1,'Скачать все программы диагностики','@tool'):'')+'</div>'+group('Диагностика')+'<div class="spread"><h3>Свои программы</h3>'+(kit.Dir?'<span class="buttons">'+button('kitown','','Добавить папку…','btn')+button('openkit','','Открыть','see',-1,'','@own')+'</span>':'')+'</div>'+
+   '<p class="muted">Твои установщики и переносные программы. Лежат в наборе и переезжают вместе с ним на внешний диск. «Добавить папку…» копирует её с проверкой, оригинал остаётся.</p>'+
+   ((kit.Own||[]).map(o=>'<div class="copyRow"><span><b>'+esc(o.Name)+'</b><small>'+(o.Dir?'папка · ':'')+size(o.Size)+'</small></span></div>').join('')||(kit.Dir?'<p class="muted">Пока пусто.</p>':''))+
+   '<h3>Скачать с сайта</h3><p class="muted">Эти сайты отдают файл только в браузере. Скачай и положи в папку «Диагностика», чтобы были под рукой без интернета.</p>'+group('Ссылки')+'</section>';
  }
  function drawKit(){
   $('content').innerHTML=kitHTML();
@@ -209,10 +216,10 @@ function makePC({esc,link,game,games,redraw,showGame,active,toast,confirmIt,moda
   if(!$('content')||$('section').textContent!=='БИБЛИОТЕКИ И ДИАГНОСТИКА')return;
   if(controller){if(tries>0)setTimeout(()=>loadKit(tries-1),400);return}
   const ev=await run('kitinfo','',{quiet:true});
-  if(ev?.kit&&$('section').textContent==='БИБЛИОТЕКИ И ДИАГНОСТИКА'){kit=ev.kit;$('content').innerHTML=kitHTML()}
+  if(ev?.kit&&JSON.stringify(ev.kit)!==JSON.stringify(kit)&&$('section').textContent==='БИБЛИОТЕКИ И ДИАГНОСТИКА'){kit=ev.kit;$('content').innerHTML=kitHTML()}
  }
  function setup(){
-  $('pcBadge').innerHTML=native?'<span>Windows · 1.3</span><button type="button" id="vaultOpen">Хранилища</button>':projectLink();
+  $('pcBadge').innerHTML=native?'<span>Windows · 1.4</span><button type="button" id="vaultOpen">Хранилища</button>':projectLink();
   $('pcBadge').title=hint;
   if(!native)return;
   $('scanOpen').hidden=false;$('scanOpen').onclick=scanDialog;
@@ -220,7 +227,9 @@ function makePC({esc,link,game,games,redraw,showGame,active,toast,confirmIt,moda
   $('order').insertAdjacentHTML('beforeend','<option value="recent">Недавно запущенные</option>');
   $('pcTask').addEventListener('keydown',e=>{if(e.key==='Escape')e.stopPropagation()});
   $('storage').title=hint;
-  window.addEventListener('focus',()=>{if(!controller)run('list','',{quiet:true}).then(ev=>{if(ev){redraw();if($('view').open&&game(active()))loadInfo(active(),0)}})});
+  // Redraw only on real changes: replacing the page between mousedown and
+  // mouseup would swallow the click that focused the window.
+  window.addEventListener('focus',()=>{if(controller)return;const before=JSON.stringify([state,vaults]);run('list','',{quiet:true}).then(ev=>{if(ev&&JSON.stringify([state,vaults])!==before){redraw();if($('view').open&&game(active()))loadInfo(active(),0)}})});
   run('list','',{quiet:true}).then(ev=>{if(ev)redraw()});
  }
  async function requestPC(body,signal){
@@ -257,7 +266,7 @@ function makePC({esc,link,game,games,redraw,showGame,active,toast,confirmIt,moda
   let done;current=new Promise(r=>done=r);
   if(!quiet){
    $('pcTitle').textContent=game(id)?.name||'Игровая полка';
-   $('pcStep').textContent=picks.includes(op)||(['backup','backupall'].includes(op)&&index<0)||(op==='fetch'&&!vaults.length)?'Выбери папку в окне Windows…':'Выполняю…';
+   $('pcStep').textContent=picks.includes(op)||(['backup','backupall','kitcopy'].includes(op)&&index<0)||(op==='fetch'&&!vaults.length)?'Выбери папку в окне Windows…':'Выполняю…';
    $('pcDetail').textContent='';$('pcBar').removeAttribute('value');$('pcBar').hidden=false;
    $('pcStop').textContent='Отменить';$('pcStop').hidden=!long.includes(op);
    $('pcStop').onclick=()=>ac.abort();

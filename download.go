@@ -19,6 +19,7 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // Direct URLs are user-provided. Never forward cookies, credentials, proxy
@@ -243,6 +244,32 @@ func unzip(ctx context.Context, d download, parent string, report progress, ask 
 	return dest, nil
 }
 
+// zipName decodes names of old Windows archives, which are stored in the
+// DOS code page (CP866 for Russian) rather than UTF-8.
+func zipName(item *zip.File) string {
+	if utf8.ValidString(item.Name) {
+		return item.Name
+	}
+	var b strings.Builder
+	for _, c := range []byte(item.Name) {
+		switch {
+		case c < 0x80:
+			b.WriteByte(c)
+		case c <= 0xAF:
+			b.WriteRune(rune(0x410 + int(c) - 0x80)) // А–Я, а–п
+		case c >= 0xE0 && c <= 0xEF:
+			b.WriteRune(rune(0x440 + int(c) - 0xE0)) // р–я
+		case c == 0xF0:
+			b.WriteRune('Ё')
+		case c == 0xF1:
+			b.WriteRune('ё')
+		default:
+			b.WriteByte('_')
+		}
+	}
+	return b.String()
+}
+
 // extractZip checks every entry, then unpacks the archive into a new hidden
 // folder inside parent and returns it. The caller moves or removes it.
 func extractZip(ctx context.Context, z *zip.Reader, parent string, mark bool, report progress, ask func(int64) bool) (string, error) {
@@ -251,7 +278,7 @@ func extractZip(ctx context.Context, z *zip.Reader, parent string, mark bool, re
 	}
 	var total int64
 	for _, item := range z.File {
-		p := strings.TrimSuffix(item.Name, "/")
+		p := strings.TrimSuffix(zipName(item), "/")
 		if !fs.ValidPath(p) || p == "." || !filepath.IsLocal(p) || strings.ContainsAny(p, ":\\") || (!item.Mode().IsRegular() && !item.FileInfo().IsDir()) {
 			return "", errors.New("В ZIP есть небезопасный путь или символьная ссылка.")
 		}
@@ -289,7 +316,7 @@ func extractZip(ctx context.Context, z *zip.Reader, parent string, mark bool, re
 		if e = ctx.Err(); e != nil {
 			return "", e
 		}
-		rel, _ := filepath.Localize(strings.TrimSuffix(item.Name, "/"))
+		rel, _ := filepath.Localize(strings.TrimSuffix(zipName(item), "/"))
 		if item.FileInfo().IsDir() {
 			if e = root.MkdirAll(rel, 0755); e != nil {
 				return "", e

@@ -1,4 +1,4 @@
-﻿# Устанавливает библиотеки для игр из этой папки: Visual C++, DirectX, .NET, XNA, OpenAL.
+﻿# Устанавливает библиотеки для игр из этой папки без интернета: Visual C++, DirectX, .NET, XNA, OpenAL, PhysX.
 # Запуск: «Установить всё.cmd». Уже установленные версии пропускаются самими установщиками.
 $ErrorActionPreference = 'Continue'
 $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
@@ -10,7 +10,7 @@ $dir = Split-Path -Parent $PSCommandPath
 $log = Join-Path $dir 'установка.log'
 $tmp = Join-Path $env:TEMP 'gameshelf-kit'
 $null = New-Item -ItemType Directory -Force -Path $tmp
-Add-Content $log "`r`n=== $(Get-Date -Format 'dd.MM.yyyy HH:mm') · $env:COMPUTERNAME ==="
+Add-Content $log "`r`n=== $(Get-Date -Format 'dd.MM.yyyy HH:mm') · $env:COMPUTERNAME ===" -Encoding UTF8
 $reboot = $false
 function Result($title, $code) {
     $text = switch ($code) {
@@ -19,12 +19,12 @@ function Result($title, $code) {
         102 { 'уже установлено' } default { "код $code" }
     }
     Write-Host ("   {0}" -f $text) -ForegroundColor $(if ($code -in 0, 3010, 1641, 1638, 102) { 'Green' } else { 'Yellow' })
-    Add-Content $log "$title — $text"
+    Add-Content $log "$title — $text" -Encoding UTF8
 }
 function Run($title, $file, $argList) {
     Write-Host "→ $title"
     try { $p = Start-Process -FilePath $file -ArgumentList $argList -Wait -PassThru -ErrorAction Stop; Result $title $p.ExitCode }
-    catch { Write-Host "   ошибка: $($_.Exception.Message)" -ForegroundColor Red; Add-Content $log "$title — ошибка: $($_.Exception.Message)" }
+    catch { Write-Host "   ошибка: $($_.Exception.Message)" -ForegroundColor Red; Add-Content $log "$title — ошибка: $($_.Exception.Message)" -Encoding UTF8 }
 }
 # Kind: exe, msi, dx (DirectX extractor), zipexe (EXE inside ZIP), dism (Windows feature).
 $items = @(
@@ -36,7 +36,7 @@ foreach ($it in $items) {
     $title, $file, $kind, $argList = $it
     $title = "[$i/$($items.Count)] $title"
     $path = if ($file) { Join-Path $dir $file } else { '' }
-    if ($file -and -not (Test-Path $path)) { Write-Host "— $title`: файла нет, пропускаю" -ForegroundColor DarkGray; continue }
+    if ($file -and -not (Test-Path -LiteralPath $path)) { Write-Host "— $title`: файла нет, пропускаю" -ForegroundColor DarkGray; Add-Content $log "$title — файла нет, пропущено" -Encoding UTF8; continue }
     switch ($kind) {
         'exe' { Run $title $path $argList }
         'msi' { Run $title 'msiexec.exe' "/i `"$path`" /qn /norestart" }
@@ -54,8 +54,19 @@ foreach ($it in $items) {
             if ($exe) { Run $title $exe.FullName $argList } else { Write-Host "   в архиве нет EXE" }
         }
         'dism' {
-            Write-Host "→ $title (может занять несколько минут, нужен интернет)"
-            $p = Start-Process -FilePath 'dism.exe' -ArgumentList $argList -Wait -PassThru -WindowStyle Hidden
+            # Offline source: kit folder NetFx3, else sources\sxs of a Windows USB stick or mounted ISO.
+            $src = $null
+            foreach ($d in @((Join-Path $dir 'NetFx3')) + @(Get-PSDrive -PSProvider FileSystem | ForEach-Object { Join-Path $_.Root 'sources\sxs' })) {
+                if ((Test-Path -LiteralPath $d) -and (Get-ChildItem -LiteralPath $d -Filter '*netfx3*' -ErrorAction SilentlyContinue | Select-Object -First 1)) { $src = $d; break }
+            }
+            $a = $argList
+            if ($src) { $a += " /Source:`"$src`" /LimitAccess"; Write-Host "→ $title (файлы из $src, несколько минут)" }
+            else { Write-Host "→ $title (файлов из образа Windows нет — нужен интернет, несколько минут)" }
+            $p = Start-Process -FilePath 'dism.exe' -ArgumentList $a -Wait -PassThru -WindowStyle Hidden
+            if ($src -and $p.ExitCode -notin 0, 3010) {
+                Write-Host '   файлы не подошли к этой версии Windows, пробую через интернет'
+                $p = Start-Process -FilePath 'dism.exe' -ArgumentList $argList -Wait -PassThru -WindowStyle Hidden
+            }
             Result $title $p.ExitCode
         }
     }

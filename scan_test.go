@@ -184,3 +184,15 @@ func TestAdopt(t *testing.T) {
 		t.Fatalf("%+v", db)
 	}
 }
+
+func TestZipNameCP866(t *testing.T) {
+	// "Справка/файл.txt" in CP866, as old Windows archivers store it.
+	f := &zip.File{FileHeader: zip.FileHeader{Name: "\x91\xaf\xe0\xa0\xa2\xaa\xa0/\xe4\xa0\xa9\xab.txt"}}
+	if got := zipName(f); got != "Справка/файл.txt" {
+		t.Fatalf("got %q", got)
+	}
+	f.Name = "ok/имя.txt"
+	if zipName(f) != "ok/имя.txt" {
+		t.Fatal("UTF-8 name changed")
+	}
+}

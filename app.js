@@ -110,7 +110,7 @@ function redraw(){
  $('mobileList').innerHTML=lists.map(l=>opt(l.id,l.name,list)).join('');
  $('section').textContent=tab==='pc'?'БИБЛИОТЕКИ И ДИАГНОСТИКА':tab==='kit'?'ОФЛАЙН-АРХИВ':tab==='mods'?'МОДЫ И ДОПОЛНЕНИЯ':'БИБЛИОТЕКА';
  $('heading').textContent=tab==='pc'?'Для ПК':tab==='kit'?'Для HDD':listName();
- $('count').textContent=tab==='pc'?'':tab==='kit'?KIT.length:tab==='mods'?count:games.length;
+ $('count').textContent=tab==='pc'?'':tab==='kit'?KIT.filter(k=>!PC_LINKS.includes(k[0])).length:tab==='mods'?count:games.length;
  $('storage').textContent=damaged?'Ошибка копии · восстанови данные':disk?'●  На этом устройстве':'Временный режим · делай копии';
  $('filters').hidden=$('add').hidden=$('listBar').hidden=page();
  $('count').hidden=tab==='pc';
@@ -183,7 +183,7 @@ function drawResults(){
 function drawKit(){
  $('info').hidden=true;$('content').className='groups';
  $('content').innerHTML='<section class="group help"><h2>Проверка без сети</h2><ol><li>Сохрани все части установщика GOG, DLC, загрузчики и нужные библиотеки. В Steam заранее запусти игру онлайн.</li><li>Скопируй архивы модов, профиль, порядок загрузки и сохранения. Храни ещё одну копию на другом носителе.</li><li>Перезапусти клиент в автономном режиме и отключи сеть. Загрузи игру с модами, сохранись, закрой её и открой сохранение ещё раз.</li></ol><p>Путь к модам Steam обычно начинается с <code>steamapps/workshop/content/</code>. Перенос в GOG зависит от игры. Отметки в карточках ставишь ты после проверки.</p></section>'+
- [...new Set(KIT.map(k=>k[0]))].map(k=>'<section class="group"><h2>'+esc(k)+'</h2>'+KIT.filter(x=>x[0]===k).map(([,n,u,t])=>'<p>'+link(n,u)+'<br>'+esc(t)+'</p>').join('')+'</section>').join('');
+ [...new Set(KIT.map(k=>k[0]))].filter(k=>!PC_LINKS.includes(k)).map(k=>'<section class="group"><h2>'+esc(k)+'</h2>'+KIT.filter(x=>x[0]===k).map(([,n,u,t])=>'<p>'+link(n,u)+'<br>'+esc(t)+'</p>').join('')+'</section>').join('');
 }
 function modal(key,title,body,onSubmit){
  const d=$(key);
@@ -346,7 +346,7 @@ function dataDialog(){
  '<div class="buttons">'+btn('backup','Скачать JSON','','btn hot')+'<label class="btn">Открыть JSON<input type="file" id="restore" accept=".json" hidden></label></div>'+
  '<p class="muted">JSON содержит все заметки и твои данные о модах. Для друзей нажми «Поделиться» на нужном списке.</p>'+
  (pc.native?'<p>Для работы без сети запусти GameShelf.exe. Установленные игры могут требовать входа в магазин.</p>':'<h3>Как открыть без сети</h3><p>Сохрани ссылку в закладках и проверь повторный запуск после отключения сети.</p>')+
- '<h3>О приложении</h3><p class="muted">Игровая полка 1.3 · Каталог за декабрь 2026 г. Изображения игр со страниц Steam. Наличие ссылки не гарантирует работу игры без сети.</p>'+(pc.native?'<details><summary>Лицензии компонентов</summary><pre id="licenses"></pre></details>':'')+btn('defaults','Восстановить начальный каталог','','danger'));
+ '<h3>О приложении</h3><p class="muted">Игровая полка 1.4 · Каталог за декабрь 2026 г. Изображения игр со страниц Steam. Наличие ссылки не гарантирует работу игры без сети.</p>'+(pc.native?'<details><summary>Лицензии компонентов</summary><pre id="licenses"></pre></details>':'')+btn('defaults','Восстановить начальный каталог','','danger'));
  if(pc.native)fetch('/NOTICE.txt').then(r=>r.text()).then(s=>{if($('licenses'))$('licenses').textContent=s}).catch(()=>{});
  $('restore').onchange=async e=>{
   const file=e.target.files[0];if(!file)return;

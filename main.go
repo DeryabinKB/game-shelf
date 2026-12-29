@@ -214,7 +214,9 @@ func (a *launcher) exec(ctx context.Context, in command, db library, report prog
 		return r, nil
 	case "kit", "kitupdate":
 		var ids []string
-		if in.Backup != "" {
+		if g, ok := map[string]string{"@lib": libDir, "@prog": progDir, "@tool": toolDir}[in.Backup]; ok {
+			ids = kitGroup(g)
+		} else if in.Backup != "" {
 			it, ok := kitByID(in.Backup)
 			if !ok || it.URL == "" && it.GitHub == "" {
 				return r, errors.New("Программа не найдена.")
@@ -225,8 +227,21 @@ func (a *launcher) exec(ctx context.Context, in command, db library, report prog
 		r.Message = msg
 		return r, e
 	case "kitinstall":
-		r.Message = "Установщик открыт в отдельном окне. Подтверди запуск от администратора."
+		// Missing installers are fetched first, so one button is enough.
+		msg, e := kitDownload(ctx, a, st, kitGroup(libDir), false, report)
+		if e != nil {
+			return r, e
+		}
+		r.Message = strings.SplitN(msg, " Папка:", 2)[0] + " Установщик открыт в отдельном окне: подтверди запуск от администратора и дождись надписи «Готово»."
 		return r, kitInstall(ctx, st)
+	case "kitown":
+		msg, e := kitOwn(ctx, st, report)
+		r.Message = msg
+		return r, e
+	case "kitcopy":
+		msg, e := kitCopy(ctx, a, st, in, report)
+		r.Message = msg
+		return r, e
 	case "check":
 		file, e := runCheck(ctx, a, st, in.Index != 1, report)
 		r.Message = "Отчёт готов и открыт в браузере: " + file
@@ -238,7 +253,12 @@ func (a *launcher) exec(ctx context.Context, in command, db library, report prog
 			return r, e
 		}
 		dir := filepath.Join(st.main(), kitDir)
-		if in.Backup != "" {
+		if in.Backup == "@own" {
+			dir = filepath.Join(dir, ownDir)
+			if e := writeScripts(filepath.Dir(dir)); e != nil {
+				return r, e
+			}
+		} else if in.Backup != "" {
 			it, ok := kitByID(in.Backup)
 			if !ok || it.target(dir) == "" {
 				return r, errors.New("Программа не найдена.")

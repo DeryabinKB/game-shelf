@@ -3961,3 +3961,5 @@ const KIT=[
   "PSP."
  ]
 ];
+// Shown on the «Для ПК» tab instead of «Для HDD».
+const PC_LINKS=['Инструменты','Среды запуска'];
