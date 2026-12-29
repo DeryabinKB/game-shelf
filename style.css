@@ -185,6 +185,20 @@ main{padding:20px 4% 60px;margin:0}
 .downloads select{flex:1;min-width:145px}
 .fileCard{background:white;border-radius:12px;padding:12px;margin:9px 0;overflow-wrap:anywhere}
 .fileCard small{margin:4px 0 10px}.fileCard details{font-size:13px;margin-top:10px}
+.pcPanel h4{margin:16px 0 4px;font-size:15px}
+.pcPanel hr{border:0;border-top:1px solid #d5dfe9;margin:14px 0}
+.pcPanel .ok{color:#1d6b3a;font-weight:600}
+.pcPanel .note{white-space:normal}
+.vault{background:white;border-radius:12px;padding:10px 12px;margin:8px 0}
+.copyRow{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.copyRow:first-child,.vault .spread+.copyRow{border-top:0}
+.copyRow small{display:block;color:var(--sub);font-size:13px}
+.copyRow .buttons{flex-wrap:nowrap;gap:12px}
+.toggle{display:flex;gap:8px;align-items:center;margin-top:14px;font-size:14px;cursor:pointer}
+.plain{padding-left:18px;margin:6px 0;font-size:14px;max-height:220px;overflow:auto}
+.tag{font-style:normal;font-size:12px;color:var(--sub);background:#eef1f4;border-radius:6px;padding:1px 6px}
+#pcBadge{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#rail #vaultOpen{width:auto;margin:0;padding:6px 10px;font-size:13px;background:#30425f}
 #pcTask{width:min(94vw,480px)}
 #pcBar{width:100%;height:13px;accent-color:#e65632}
 #pcDetail{font-size:14px;color:#52637c}

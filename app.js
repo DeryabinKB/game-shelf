@@ -150,6 +150,7 @@ function drawResults(){
  const root=current();
  if(!mod&&order==='az')root.sort((a,b)=>a.name.localeCompare(b.name,'ru'));
  if(!mod&&order==='mods')root.sort((a,b)=>b.mods.length-a.mods.length);
+ if(!mod&&order==='recent')root.sort((a,b)=>pc.last(b.id)-pc.last(a.id));
  for(const g of root){
   const key=normalize([g.name,g.steam,g.genre,g.alias].join(' '));
   const matchMod=m=>!tokens.length||matches(key+' '+normalize([m.title,m.kind,m.workshop,m.url,m.note].join(' ')));
@@ -215,6 +216,7 @@ function showGame(id,mods=false){
  '<div class="spread" id="modHeading"><h3>Моды и DLC · '+g.mods.length+'</h3>'+btn('addMod','+ Мод',id,'btn hot')+'</div>'+
  (g.mods.map(m=>modRow(g,m)).join('')||'<p class="muted">Добавь свою ссылку или импортируй моды из Steam.</p>'));
  if(mods)$('modHeading').scrollIntoView({block:'start'});else $('view').scrollTop=scroll;
+ pc.loaded(g);
 }
 function afterEdit(id){
  $('editor').close();
@@ -335,12 +337,12 @@ function share(){
 }
 function dataDialog(){
  closeRail();
- modal('editor','Данные и копии','<p>'+pc.hint+' После очистки данных сайта изменения пропадут. В JSON не входят папки игр и адреса загрузок Windows.</p>'+
+ modal('editor','Данные и копии','<p>'+pc.hint+' После очистки данных сайта изменения пропадут. В JSON не входят папки игр, сохранений, хранилища и адреса загрузок Windows.</p>'+
  (damaged?'<p class="note">Повреждённые данные можно скачать перед восстановлением.</p>':'')+
  '<div class="buttons">'+btn('backup','Скачать JSON','','btn hot')+'<label class="btn">Открыть JSON<input type="file" id="restore" accept=".json" hidden></label></div>'+
  '<p class="muted">JSON содержит все заметки и твои данные о модах. Для друзей нажми «Поделиться» на нужном списке.</p>'+
  (pc.native?'<p>Для работы без сети запусти GameShelf.exe. Установленные игры могут требовать входа в магазин.</p>':'<h3>Как открыть без сети</h3><p>Сохрани ссылку в закладках и проверь повторный запуск после отключения сети.</p>')+
- '<h3>О приложении</h3><p class="muted">Игровая полка 1.1 · Каталог за декабрь 2026 г. Изображения игр со страниц Steam. Наличие ссылки не гарантирует работу игры без сети.</p>'+(pc.native?'<details><summary>Лицензии компонентов</summary><pre id="licenses"></pre></details>':'')+btn('defaults','Восстановить начальный каталог','','danger'));
+ '<h3>О приложении</h3><p class="muted">Игровая полка 1.2 · Каталог за декабрь 2026 г. Изображения игр со страниц Steam. Наличие ссылки не гарантирует работу игры без сети.</p>'+(pc.native?'<details><summary>Лицензии компонентов</summary><pre id="licenses"></pre></details>':'')+btn('defaults','Восстановить начальный каталог','','danger'));
  if(pc.native)fetch('/NOTICE.txt').then(r=>r.text()).then(s=>{if($('licenses'))$('licenses').textContent=s}).catch(()=>{});
  $('restore').onchange=async e=>{
   const file=e.target.files[0];if(!file)return;
@@ -470,7 +472,18 @@ $('q').oninput=drawResults;
 for(const el of ['source','genre','order'])$(el).onchange=drawResults;
 $('reset').onclick=()=>{resetFilters();drawResults()};
 window.addEventListener('storage',e=>{if(e.key===KEY&&e.newValue!==raw)toast('Полка изменена в другой вкладке. Обнови страницу.')});
-const pc=makePC({esc,link,game,redraw,showGame,active:()=>active,toast,confirmIt});
+// Cards for games found by a scan. Returns their IDs, or null if not saved.
+function createGames(items){
+ if(!items.length)return [];
+ const ids=items.map(()=>uid());
+ const ok=change(d=>items.forEach((it,i)=>{
+  const same=it.steam&&d.games.find(g=>g.steam===it.steam);
+  if(same){ids[i]=same.id;return}
+  d.games.push({id:ids[i],name:it.name.slice(0,200),genre:'',steam:it.steam||'',alias:'',note:'',lists:[],links:it.steam?[{title:'Steam',url:'https://store.steampowered.com/app/'+it.steam+'/'}]:[],mods:[]});
+ }),'');
+ return ok?ids:null;
+}
+const pc=makePC({esc,link,game,games:()=>db.games,redraw,showGame,active:()=>active,toast,confirmIt,modal,createGames,normalize});
 redraw();
 pc.setup();
 if(damaged||!disk)dataDialog();

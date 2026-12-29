@@ -97,7 +97,12 @@ func scanFiles(ctx context.Context, src string) ([]fileEntry, int64, error) {
 		if e != nil {
 			return e
 		}
-		entries = append(entries, fileEntry{rel, info.Size(), info.ModTime(), d.IsDir()})
+		// NTFS may touch a folder's time after its last write; only files are compared by time.
+		entry := fileEntry{rel, info.Size(), info.ModTime(), d.IsDir()}
+		if entry.dir {
+			entry.size, entry.mtime = 0, time.Time{}
+		}
+		entries = append(entries, entry)
 		if !d.IsDir() {
 			size += info.Size()
 		}
@@ -132,7 +137,7 @@ func (c *counter) Write(p []byte) (int, error) {
 	c.report(c.phase, c.done, c.total)
 	return len(p), nil
 }
-func copyChecked(root *os.Root, src, stage string, entry fileEntry, c *counter) error {
+func copyChecked(root *os.Root, src, stage string, entry fileEntry, c *counter, strict bool) error {
 	current := filepath.Join(src, entry.rel)
 	if linkLike(current) {
 		return errors.New("Состав папки изменился. Повтори копирование.")
@@ -175,7 +180,8 @@ func copyChecked(root *os.Root, src, stage string, entry fileEntry, c *counter) 
 	if !equalHash(hash.Sum(nil), got.Sum(nil)) {
 		return fmt.Errorf("Ошибка проверки копии %s", entry.rel)
 	}
-	if e = copyOrigin(current, path); e != nil {
+	// Vault drives may be exFAT, which has no place for the download mark.
+	if e = copyOrigin(current, path); e != nil && strict {
 		return e
 	}
 	return os.Chtimes(path, entry.mtime, entry.mtime)
@@ -198,60 +204,83 @@ func copyGame(ctx context.Context, src, parent string, report progress, ask func
 	if _, e := os.Lstat(dest); !os.IsNotExist(e) {
 		return "", errors.New("Папка с таким именем уже есть. Укажи другое место.")
 	}
-	report("Считаю объём игры", 0, 0)
+	return dest, copyTree(ctx, src, dest, report, func(size int64) bool {
+		return ask("Закрой игру перед копированием.\n\nИз " + src + "\nВ " + dest + "\nОбъём " + sizeText(size) + "\n\nОригинал останется на месте. После проверки запуск переключится на копию. Продолжить?")
+	})
+}
+
+// copyTree copies src to the new folder dest through a hidden staging folder,
+// verifying every file. ask, when set, confirms the size first. Game copies
+// (ask set) keep download marks strictly; vault copies may drop them.
+func copyTree(ctx context.Context, src, dest string, report progress, ask func(int64) bool) error {
+	parent := filepath.Dir(dest)
+	if filepath.Dir(src) == src {
+		return errors.New("Нельзя копировать весь диск.")
+	}
+	if e := physical(src); e != nil {
+		return e
+	}
+	if e := physical(parent); e != nil {
+		return e
+	}
+	if contains(src, dest) || contains(dest, src) || strings.EqualFold(filepath.Clean(src), filepath.Clean(dest)) {
+		return errors.New("Нельзя копировать папку внутрь самой себя.")
+	}
+	if _, e := os.Lstat(dest); !os.IsNotExist(e) {
+		return errors.New("Папка с таким именем уже есть. Укажи другое место.")
+	}
+	report("Считаю объём", 0, 0)
 	entries, size, e := scanFiles(ctx, src)
 	if e != nil {
-		return "", e
+		return e
 	}
 	if e = space(parent, size); e != nil {
-		return "", e
+		return e
 	}
-	if !ask("Закрой игру перед копированием.\n\nИз " + src + "\nВ " + dest + "\nОбъём " + sizeText(size) + "\n\nОригинал останется на месте. После проверки запуск переключится на копию. Продолжить?") {
-		return "", canceled
+	if ask != nil && !ask(size) {
+		return canceled
 	}
 	if e = ctx.Err(); e != nil {
-		return "", e
+		return e
 	}
 	stage, e := os.MkdirTemp(parent, ".shelf-copy-")
 	if e != nil {
-		return "", e
+		return e
 	}
 	defer os.RemoveAll(stage)
 	root, e := os.OpenRoot(src)
 	if e != nil {
-		return "", e
+		return e
 	}
 	defer root.Close()
 	c := &counter{ctx: ctx, total: 2 * size, phase: "Копирую и сверяю SHA-256", report: report}
 	for _, item := range entries {
 		if e = ctx.Err(); e != nil {
-			return "", e
+			return e
 		}
-		if e = copyChecked(root, src, stage, item, c); e != nil {
-			return "", e
+		if e = copyChecked(root, src, stage, item, c, ask != nil); e != nil {
+			return e
 		}
 	}
 	report("Сверяю состав папки", 0, 0)
 	after, _, e := scanFiles(ctx, src)
 	if e != nil {
-		return "", e
+		return e
 	}
 	if len(after) != len(entries) {
-		return "", errors.New("Список файлов изменился. Повтори копирование.")
+		return errors.New("Список файлов изменился. Повтори копирование.")
 	}
 	for i, x := range after {
 		if x != entries[i] {
-			return "", errors.New("Игра изменилась во время копирования. Попробуй ещё раз.")
+			return errors.New("Папка изменилась во время копирования. Закрой игру и попробуй ещё раз.")
 		}
 	}
 	if e = ctx.Err(); e != nil {
-		return "", e
+		return e
 	}
+	root.Close()
 	if _, e = os.Lstat(dest); !os.IsNotExist(e) {
-		return "", errors.New("Место назначения уже занято.")
+		return errors.New("Место назначения уже занято.")
 	}
-	if e = os.Rename(stage, dest); e != nil {
-		return "", e
-	}
-	return dest, nil
+	return os.Rename(stage, dest)
 }

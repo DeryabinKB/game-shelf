@@ -1,10 +1,12 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"sync/atomic"
 	"syscall"
 	"unsafe"
@@ -12,6 +14,7 @@ import (
 	webview "github.com/jchv/go-webview2"
 	"github.com/jchv/go-webview2/webviewloader"
 	"golang.org/x/sys/windows"
+	"golang.org/x/sys/windows/registry"
 )
 
 var (
@@ -81,13 +84,21 @@ func pickFolder(title string) (string, error) {
 	}
 	return root, nil
 }
-func pickExe(root string) (string, error) {
-	var file [32768]uint16
-	filter := syscall.StringToUTF16("EXE (*.exe)|*.exe|")
+func openDialog(root, title, filterSpec string, multi bool) ([]string, error) {
+	file := make([]uint16, 65536)
+	filter := syscall.StringToUTF16(filterSpec)
 	for i, v := range filter {
 		if v == '|' {
 			filter[i] = 0
 		}
+	}
+	flags := uint32(0x80000 | 0x1000 | 0x800 | 8)
+	if multi {
+		flags |= 0x200
+	}
+	var dir *uint16
+	if root != "" {
+		dir = wide(root)
 	}
 	f := struct {
 		Size                           uint32
@@ -104,13 +115,41 @@ func pickExe(root string) (string, error) {
 		DefaultExt                     *uint16
 		Data, Hook, Template, Reserved uintptr
 		DWReserved, FlagsEx            uint32
-	}{Owner: owner.Load(), Filter: &filter[0], FilterIndex: 1, File: &file[0], MaxFile: uint32(len(file)), Dir: wide(root), Title: wide("Выбери EXE игры внутри выбранной папки"), Flags: 0x80000 | 0x1000 | 0x800 | 8}
+	}{Owner: owner.Load(), Filter: &filter[0], FilterIndex: 1, File: &file[0], MaxFile: uint32(len(file)), Dir: dir, Title: wide(title), Flags: flags}
 	f.Size = uint32(unsafe.Sizeof(f))
 	ok, _, _ := windows.NewLazySystemDLL("comdlg32.dll").NewProc("GetOpenFileNameW").Call(uintptr(unsafe.Pointer(&f)))
 	if ok == 0 {
+		return nil, canceled
+	}
+	// Multi-select returns the folder, then each name, separated by NUL.
+	var parts []string
+	for start, i := 0, 0; i < len(file); i++ {
+		if file[i] == 0 {
+			if i == start {
+				break
+			}
+			parts = append(parts, windows.UTF16ToString(file[start:i]))
+			start = i + 1
+		}
+	}
+	if len(parts) <= 1 {
+		return parts, nil
+	}
+	out := make([]string, 0, len(parts)-1)
+	for _, n := range parts[1:] {
+		out = append(out, filepath.Join(parts[0], n))
+	}
+	return out, nil
+}
+func pickExe(root string) (string, error) {
+	files, e := openDialog(root, "Выбери EXE игры внутри выбранной папки", "EXE (*.exe)|*.exe|", false)
+	if e != nil || len(files) == 0 {
 		return "", canceled
 	}
-	return windows.UTF16ToString(file[:]), nil
+	return files[0], nil
+}
+func pickFiles(title string) ([]string, error) {
+	return openDialog("", title, "Архивы и моды|*.zip;*.7z;*.rar;*.jar;*.tmod;*.pak;*.esp;*.esm;*.esl;*.mrpack;*.dll|Все файлы|*.*|", true)
 }
 func freeBytes(dir string) (uint64, error) {
 	var n uint64
@@ -153,6 +192,95 @@ func openSteam(id string) error {
 }
 func openFolder(path string) error { return shellOpen(path, "") }
 func launchGame(path string) error { return shellOpen(path, filepath.Dir(path)) }
+func openEpic(app string) error {
+	if !validEpic.MatchString(app) {
+		return errors.New("Некорректный идентификатор Epic.")
+	}
+	if e := shellOpen("com.epicgames.launcher://apps/"+app+"?action=launch&silent=true", ""); e != nil {
+		return errors.New("Не удалось открыть Epic Games Launcher.")
+	}
+	return nil
+}
+
+// launchTracked starts the EXE and returns a function that waits for it.
+func launchTracked(path string) (func(), error) {
+	info := struct {
+		Size, Mask              uint32
+		Hwnd                    uintptr
+		Verb, File, Params, Dir *uint16
+		Show                    int32
+		InstApp, IDList         uintptr
+		Class                   *uint16
+		KeyClass                uintptr
+		HotKey                  uint32
+		IconOrMonitor           uintptr
+		Process                 windows.Handle
+	}{Mask: 0x40 | 0x100, Hwnd: owner.Load(), Verb: wide("open"), File: wide(path), Dir: wide(filepath.Dir(path)), Show: 1}
+	info.Size = uint32(unsafe.Sizeof(info))
+	ok, _, err := shell.NewProc("ShellExecuteExW").Call(uintptr(unsafe.Pointer(&info)))
+	if ok == 0 {
+		return nil, err
+	}
+	if info.Process == 0 {
+		return func() {}, nil
+	}
+	return func() {
+		windows.WaitForSingleObject(info.Process, windows.INFINITE)
+		windows.CloseHandle(info.Process)
+	}, nil
+}
+func steamRoot() string {
+	k, e := registry.OpenKey(registry.CURRENT_USER, `Software\Valve\Steam`, registry.QUERY_VALUE)
+	if e != nil {
+		return ""
+	}
+	defer k.Close()
+	p, _, e := k.GetStringValue("SteamPath")
+	if e != nil || p == "" {
+		return ""
+	}
+	return filepath.Clean(filepath.FromSlash(p))
+}
+func gogGames(ctx context.Context) []found {
+	var out []found
+	for _, path := range []string{`SOFTWARE\WOW6432Node\GOG.com\Games`, `SOFTWARE\GOG.com\Games`} {
+		k, e := registry.OpenKey(registry.LOCAL_MACHINE, path, registry.ENUMERATE_SUB_KEYS|registry.QUERY_VALUE)
+		if e != nil {
+			continue
+		}
+		names, _ := k.ReadSubKeyNames(-1)
+		k.Close()
+		for _, n := range names {
+			if ctx.Err() != nil {
+				return out
+			}
+			g, e := registry.OpenKey(registry.LOCAL_MACHINE, path+`\`+n, registry.QUERY_VALUE)
+			if e != nil {
+				continue
+			}
+			get := func(v string) string { s, _, _ := g.GetStringValue(v); return s }
+			name, root, exe, dep := get("gameName"), filepath.Clean(get("path")), get("exe"), get("dependsOn")
+			g.Close()
+			if name == "" || dep != "" || root == "." {
+				continue
+			}
+			if info, e := os.Stat(root); e != nil || !info.IsDir() {
+				continue
+			}
+			rel, e := filepath.Rel(root, filepath.Clean(exe))
+			if e != nil || !filepath.IsLocal(rel) || !strings.EqualFold(filepath.Ext(rel), ".exe") {
+				rel = findExe(ctx, root, name)
+			}
+			out = append(out, found{Name: name, Store: "gog", Root: root, EXE: rel})
+		}
+	}
+	return out
+}
+func userPlaces() savePlaces {
+	get := func(id *windows.KNOWNFOLDERID) string { p, _ := windows.KnownFolderPath(id, 0); return p }
+	return savePlaces{Documents: get(windows.FOLDERID_Documents), SavedGames: get(windows.FOLDERID_SavedGames), Roaming: get(windows.FOLDERID_RoamingAppData),
+		Local: get(windows.FOLDERID_LocalAppData), LocalLow: get(windows.FOLDERID_LocalAppDataLow), Home: get(windows.FOLDERID_Profile), Steam: steamRoot()}
+}
 func copyOrigin(src, dst string) error {
 	data, e := os.ReadFile(src + ":Zone.Identifier")
 	if os.IsNotExist(e) {

@@ -229,6 +229,23 @@ func unzip(ctx context.Context, d download, parent string, report progress, ask 
 	if e != nil {
 		return "", errors.New("Не удалось открыть ZIP.")
 	}
+	stage, e := extractZip(ctx, z, parent, true, report, func(total int64) bool {
+		return ask("Распаковать " + filepath.Base(d.Path) + " в новую папку внутри " + parent + "?\nОбъём " + sizeText(total) + ". Старые файлы не изменятся. Запускай программы только из доверенных источников.")
+	})
+	if e != nil {
+		return "", e
+	}
+	defer os.RemoveAll(stage)
+	dest := filepath.Join(parent, "GameShelf-"+d.Hash[:8]+"-"+strings.TrimPrefix(filepath.Base(stage), ".shelf-unpack-"))
+	if e = os.Rename(stage, dest); e != nil {
+		return "", e
+	}
+	return dest, nil
+}
+
+// extractZip checks every entry, then unpacks the archive into a new hidden
+// folder inside parent and returns it. The caller moves or removes it.
+func extractZip(ctx context.Context, z *zip.Reader, parent string, mark bool, report progress, ask func(int64) bool) (string, error) {
 	if len(z.File) > 200000 {
 		return "", errors.New("В архиве слишком много файлов.")
 	}
@@ -238,7 +255,7 @@ func unzip(ctx context.Context, d download, parent string, report progress, ask 
 		if !fs.ValidPath(p) || p == "." || !filepath.IsLocal(p) || strings.ContainsAny(p, ":\\") || (!item.Mode().IsRegular() && !item.FileInfo().IsDir()) {
 			return "", errors.New("В ZIP есть небезопасный путь или символьная ссылка.")
 		}
-		if _, e = filepath.Localize(p); e != nil {
+		if _, e := filepath.Localize(p); e != nil {
 			return "", e
 		}
 		if item.UncompressedSize64 > 1<<40 || total+int64(item.UncompressedSize64) > 1<<40 {
@@ -246,17 +263,22 @@ func unzip(ctx context.Context, d download, parent string, report progress, ask 
 		}
 		total += int64(item.UncompressedSize64)
 	}
-	if e = space(parent, total); e != nil {
+	if e := space(parent, total); e != nil {
 		return "", e
 	}
-	if !ask("Распаковать " + filepath.Base(d.Path) + " в новую папку внутри " + parent + "?\nОбъём " + sizeText(total) + ". Старые файлы не изменятся. Запускай программы только из доверенных источников.") {
+	if !ask(total) {
 		return "", canceled
 	}
 	stage, e := os.MkdirTemp(parent, ".shelf-unpack-")
 	if e != nil {
 		return "", e
 	}
-	defer os.RemoveAll(stage)
+	ok := false
+	defer func() {
+		if !ok {
+			os.RemoveAll(stage)
+		}
+	}()
 	root, e := os.OpenRoot(stage)
 	if e != nil {
 		return "", e
@@ -292,21 +314,20 @@ func unzip(ctx context.Context, d download, parent string, report progress, ask 
 		if e != nil || ce != nil || n != int64(item.UncompressedSize64) {
 			return "", errors.New("Повреждён ZIP или недостаточно места.")
 		}
-		if e = internetOrigin(filepath.Join(stage, rel)); e != nil {
-			return "", e
+		if mark {
+			if e = internetOrigin(filepath.Join(stage, rel)); e != nil {
+				return "", e
+			}
 		}
 	}
 	root.Close()
 	if e = ctx.Err(); e != nil {
 		return "", e
 	}
-	dest := filepath.Join(parent, "GameShelf-"+d.Hash[:8]+"-"+strings.TrimPrefix(filepath.Base(stage), ".shelf-unpack-"))
-	if e = os.Rename(stage, dest); e != nil {
-		return "", e
-	}
-	return dest, nil
+	ok = true
+	return stage, nil
 }
-func manageFile(ctx context.Context, in command, g *binding, report progress) (string, error) {
+func manageFile(ctx context.Context, in command, g *binding, report progress, st settings) (string, error) {
 	idx := in.Index
 	if in.Op == "fetch" {
 		idx = -1
@@ -360,10 +381,17 @@ func manageFile(ctx context.Context, in command, g *binding, report progress) (s
 		if !validSource(src) {
 			return "", errors.New("Укажи прямую ссылку HTTPS.")
 		}
-		var e error
-		dir, e = pickFolder("Куда сохранить загрузку? Выбери папку для файлов этой игры.")
-		if e != nil {
-			return "", e
+		// With a connected main vault, downloads go to <vault>\<game>\Моды.
+		if base, e := gameVault(st.main(), g, in); e == nil {
+			dir = filepath.Join(base, modsDir)
+			if e = os.MkdirAll(dir, 0755); e != nil {
+				return "", e
+			}
+		} else {
+			dir, e = pickFolder("Куда сохранить загрузку? Выбери папку для файлов этой игры.")
+			if e != nil {
+				return "", e
+			}
 		}
 	} else {
 		src = prev.URL

@@ -17,7 +17,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=r
  const state={};
  await p.route('**/pc',async route=>{
   const cmd=route.request().postDataJSON(),{id,op,index,url}=cmd;
-  requests.push(cmd);
+  if(!['info','list'].includes(op))requests.push(cmd);
   const g=state[id]||={Files:[]};
   if(op==='bind')Object.assign(g,{Root:'C:\\Games\\Test',EXE:'bin\\game.exe'});
   if(op==='copy')Object.assign(g,{SSD:'D:\\FastSSD\\Test',OnSSD:true});
@@ -47,7 +47,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=r
  assert.ok((await p.textContent('.pcPanel')).includes('D:\\FastSSD\\Test\\bin\\game.exe'));
  await action('launch');await action('original');
  assert.ok((await p.textContent('.pcPanel')).includes('C:\\Games\\Test'));
- await action('ssd');await click('.downloads summary');
+ await action('ssd');await click('[data-part=downloads] summary');
  const src='https://example.com/private-file.zip';
  await p.fill('#pcSource',src);await action('fetch',true);assert.equal(requests.at(-1).url,src);
  await action('update');assert.equal(requests.at(-1).index,0);assert.ok((await p.textContent('.fileCard')).includes('1.0 МиБ'));
@@ -61,7 +61,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=r
  const [file]=await Promise.all([p.waitForEvent('download'),click('[data-act=backup]')]);
  const data=fs.readFileSync(await file.path(),'utf8');
  for(const s of ['FastSSD','game.exe','private-file.zip','Mod.zip'])assert.ok(!data.includes(s),s);
- await click('#editor [data-act=close]');await click('.cardOpen');await click('.downloads summary');
+ await click('#editor [data-act=close]');await click('.cardOpen');await p.evaluate(()=>{document.querySelector('#view [data-part=downloads]').open=true});
  await action('forget',true);await action('unbind',true);
  await click('#view [data-act=close]');assert.equal(await p.locator('.card').count(),0);
  assert.deepEqual(errors,[]);
