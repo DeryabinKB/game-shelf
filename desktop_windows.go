@@ -202,6 +202,56 @@ func openEpic(app string) error {
 	return nil
 }
 
+// runPowerShell starts Windows PowerShell, elevated when admin is set, and
+// optionally waits up to 10 minutes for it to finish.
+func runPowerShell(ctx context.Context, args string, admin, wait bool) error {
+	verb, show := "open", int32(1)
+	if admin {
+		verb = "runas"
+	}
+	if wait {
+		show = 7 // minimized, without taking focus
+	}
+	info := struct {
+		Size, Mask              uint32
+		Hwnd                    uintptr
+		Verb, File, Params, Dir *uint16
+		Show                    int32
+		InstApp, IDList         uintptr
+		Class                   *uint16
+		KeyClass                uintptr
+		HotKey                  uint32
+		IconOrMonitor           uintptr
+		Process                 windows.Handle
+	}{Mask: 0x40 | 0x100, Hwnd: owner.Load(), Verb: wide(verb), File: wide("powershell.exe"), Params: wide(args), Show: show}
+	info.Size = uint32(unsafe.Sizeof(info))
+	runtime.LockOSThread()
+	ok, _, err := shell.NewProc("ShellExecuteExW").Call(uintptr(unsafe.Pointer(&info)))
+	runtime.UnlockOSThread()
+	if ok == 0 {
+		if errors.Is(err, windows.ERROR_CANCELLED) {
+			return errors.New("Запуск от администратора отменён.")
+		}
+		return errors.New("Не удалось запустить PowerShell.")
+	}
+	if info.Process == 0 {
+		return nil
+	}
+	defer windows.CloseHandle(info.Process)
+	if !wait {
+		return nil
+	}
+	for i := 0; i < 1200; i++ {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if ev, _ := windows.WaitForSingleObject(info.Process, 500); ev == windows.WAIT_OBJECT_0 {
+			return nil
+		}
+	}
+	return errors.New("Проверка идёт слишком долго.")
+}
+
 // launchTracked starts the EXE and returns a function that waits for it.
 func launchTracked(path string) (func(), error) {
 	info := struct {

@@ -67,6 +67,7 @@ type reply struct {
 	Found   []found    `json:"found,omitempty"`
 	Info    *gameInfo  `json:"info,omitempty"`
 	Spots   []saveSpot `json:"spots,omitempty"`
+	Kit     *kitInfo   `json:"kit,omitempty"`
 }
 type progress func(string, int64, int64)
 
@@ -207,6 +208,60 @@ func (a *launcher) exec(ctx context.Context, in command, db library, report prog
 			r.Message = "Хранилище убрано из списка. Файлы остались на диске."
 		}
 		return r, a.write("settings.json", st)
+	case "kitinfo":
+		k := collectKit(a, st)
+		r.Kit = &k
+		return r, nil
+	case "kit", "kitupdate":
+		var ids []string
+		if in.Backup != "" {
+			it, ok := kitByID(in.Backup)
+			if !ok || it.URL == "" && it.GitHub == "" {
+				return r, errors.New("Программа не найдена.")
+			}
+			ids = []string{it.ID}
+		}
+		msg, e := kitDownload(ctx, a, st, ids, in.Op == "kitupdate", report)
+		r.Message = msg
+		return r, e
+	case "kitinstall":
+		r.Message = "Установщик открыт в отдельном окне. Подтверди запуск от администратора."
+		return r, kitInstall(ctx, st)
+	case "check":
+		file, e := runCheck(ctx, a, st, in.Index != 1, report)
+		r.Message = "Отчёт готов и открыт в браузере: " + file
+		return r, e
+	case "openreport":
+		return r, openReport(a, st, in.Backup, in.Index)
+	case "openkit":
+		if e := vaultReady(st.main()); e != nil {
+			return r, e
+		}
+		dir := filepath.Join(st.main(), kitDir)
+		if in.Backup != "" {
+			it, ok := kitByID(in.Backup)
+			if !ok || it.target(dir) == "" {
+				return r, errors.New("Программа не найдена.")
+			}
+			dir = it.target(dir)
+			if it.Unpack == "" {
+				dir = filepath.Dir(dir)
+			}
+		}
+		if _, e := os.Stat(dir); e != nil {
+			return r, errors.New("Папка ещё не создана. Сначала скачай набор.")
+		}
+		return r, openFolder(dir)
+	case "openreports":
+		dirs := reportDirs(a, st)
+		d := dirs[1]
+		if dirs[0] != "" {
+			d = dirs[0]
+		}
+		if e := os.MkdirAll(d, 0755); e != nil {
+			return r, e
+		}
+		return r, openFolder(d)
 	case "backupall":
 		vault, e := a.target(st, in)
 		if e != nil {
@@ -597,7 +652,7 @@ func (a *launcher) api(w http.ResponseWriter, r *http.Request) {
 		enc.Encode(map[string]string{"error": e.Error()})
 		return
 	}
-	enc.Encode(map[string]any{"end": true, "message": res.Message, "state": db, "vaults": a.settings().Vaults, "found": res.Found, "info": res.Info, "spots": res.Spots})
+	enc.Encode(map[string]any{"end": true, "message": res.Message, "state": db, "vaults": a.settings().Vaults, "found": res.Found, "info": res.Info, "spots": res.Spots, "kit": res.Kit})
 }
 func (a *launcher) serve(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")

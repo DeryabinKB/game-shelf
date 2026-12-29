@@ -36,3 +36,4 @@ func userPlaces() savePlaces {
 	h, _ := os.UserHomeDir()
 	return savePlaces{Home: h}
 }
+func runPowerShell(context.Context, string, bool, bool) error { return canceled }

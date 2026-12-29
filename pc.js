@@ -5,7 +5,7 @@
 function makePC({esc,link,game,games,redraw,showGame,active,toast,confirmIt,modal,createGames,normalize}){
  const native=document.documentElement.hasAttribute('data-desktop');
  const $=id=>document.getElementById(id);
- const exe='https://github.com/DeryabinKB/game-shelf/releases/download/v1.2.0/GameShelf.exe';
+ const exe='https://github.com/DeryabinKB/game-shelf/releases/download/v1.3.0/GameShelf.exe';
  const steamGuide='https://help.steampowered.com/ru/faqs/view/4BD4-4528-6B2E-8327';
  const attr=(k,v)=>v===undefined||v===''?'':' data-'+k+'="'+esc(v)+'"';
  const button=(op,id,text,cls='btn',index=-1,title='',backup='')=>'<button type="button" class="'+cls+'" data-pc="'+op+'" data-index="'+index+'" data-game-id="'+esc(id)+'"'+attr('backup',backup)+(title?' title="'+esc(title)+'" aria-label="'+esc(title)+'"':'')+'>'+esc(text)+'</button>';
@@ -15,11 +15,11 @@ function makePC({esc,link,game,games,redraw,showGame,active,toast,confirmIt,moda
  const stores={steam:'Steam',gog:'GOG',epic:'Epic Games',folder:'Папка'};
  // Ops that open a Windows picker first, show progress, or leave a result on screen.
  const picks=['bind','copy','unpack','scanfolder','picksaves','moddir','addmods','addmodfolder','vaultadd'];
- const long=['copy','fetch','unpack','update','backup','restore','addmods','addmodfolder','workshop','install','scan','scanfolder','findsaves','backupall'];
- const report=['copy','fetch','unpack','update','backup','restore','addmods','addmodfolder','workshop','install','backupall'];
- const opens=['launch','steam','folder','openroot','opensaves','openmods','opengamemods','openvault','openbackups'];
- const global=['scan','scanfolder','adopt','vaultadd','vaultremove','vaultmain','openvault','backupall'];
- let state={},vaults=[],found=[],controller=null,current=null;
+ const long=['kit','kitupdate','check','copy','fetch','unpack','update','backup','restore','addmods','addmodfolder','workshop','install','scan','scanfolder','findsaves','backupall'];
+ const report=['kit','kitupdate','check','copy','fetch','unpack','update','backup','restore','addmods','addmodfolder','workshop','install','backupall'];
+ const opens=['openreport','openkit','openreports','kitinstall','launch','steam','folder','openroot','opensaves','openmods','opengamemods','openvault','openbackups'];
+ const global=['kitinfo','kit','kitupdate','kitinstall','check','openreport','openkit','openreports','scan','scanfolder','adopt','vaultadd','vaultremove','vaultmain','openvault','backupall'];
+ let state={},vaults=[],found=[],controller=null,current=null,kit=null;
  const info={},spots={},openParts=new Set(['saves']);
  const slot=id=>Object.hasOwn(state,id)?state[id]:{};
  const size=n=>n>=2**30?(n/2**30).toFixed(2)+' ГиБ':n>=2**20?(n/2**20).toFixed(1)+' МиБ':Math.ceil(n/1024)+' КиБ';
@@ -175,8 +175,44 @@ function makePC({esc,link,game,games,redraw,showGame,active,toast,confirmIt,moda
   };
   box.scrollIntoView({block:'nearest'});
  }
+ function kitHTML(){
+  if(!native)return '<section class="group help"><h2>Набор для ПК</h2><p>В Windows-версии полка собирает в хранилище библиотеки для игр (Visual C++, DirectX, .NET, XNA, OpenAL) с установкой одной кнопкой, программы диагностики (HWiNFO, CrystalDiskInfo, OCCT и другие) и делает отчёт о состоянии ПК: температуры, диски, память, видеокарта, ошибки за месяц.</p><div class="buttons">'+projectLink()+'</div></section>';
+  if(!kit)return '<section class="group"><p>Читаю набор…</p></section>';
+  const st=Object.fromEntries((kit.State||[]).map(s=>[s.ID,s]));
+  const day=t=>t?new Date(t*1000).toLocaleDateString('ru'):'';
+  const row=it=>{
+   const s=st[it.ID]||{},can=it.Group!=='Ссылки'&&it.ID!=='netfx3';
+   return '<div class="copyRow"><span><b>'+esc(it.Title)+'</b>'+(it.Note?'<small>'+esc(it.Note)+'</small>':'')+
+    (can?'<small class="'+(s.Have?'okText':'')+'">'+(s.Have?'✓ '+esc(s.Name||'скачано')+(s.Size?' · '+size(s.Size):'')+(s.Date?' · '+day(s.Date):''):'Не скачано')+'</small>':it.ID==='netfx3'?'<small>Включается установщиком из Windows.</small>':'')+'</span><span class="buttons">'+
+    (it.Page?link('Сайт',it.Page,'see'):'')+(can&&kit.Dir?button('kit','',s.Have?'Обновить':'Скачать','see',-1,'',it.ID):'')+(s.Have&&it.Group==='Диагностика'?button('openkit','','Открыть','see',-1,'',it.ID):'')+'</span></div>';
+  };
+  const group=g=>(kit.Items||[]).filter(it=>it.Group===g).map(row).join('');
+  const have=(kit.State||[]).filter(s=>s.Have).length,total=(kit.Items||[]).filter(it=>it.Group!=='Ссылки'&&it.ID!=='netfx3').length;
+  const reports=(kit.Reports||[]).slice(0,12).map(r=>'<div class="copyRow"><span>'+esc(r.Name.replace(/\.html$/i,''))+'<small>'+date(r.Mod)+(r.Dir?' · на этом ПК':' · в хранилище')+'</small></span>'+button('openreport','','Открыть','see',r.Dir,'',r.Name)+'</div>').join('');
+  return '<section class="group"><h2>Проверка ПК</h2><p>Соберу в один отчёт систему, процессор, память (включён ли XMP/EXPO), видеокарты, SMART и температуру дисков, датчики температур и вентиляторов, батарею ноутбука, синие экраны и аппаратные ошибки за 30 дней, устройства без драйверов и автозагрузку. Ничего не меняю в системе.</p>'+
+   '<div class="buttons">'+button('check','','Проверить этот ПК','btn hot',0)+button('check','','Без прав администратора','btn',1)+button('openreports','','Папка отчётов','see')+'</div>'+
+   '<p class="muted">С правами администратора видны SMART дисков и температура CPU. Для температуры CPU и вентиляторов платы один раз установи PawnIO из списка ниже. На ноутбуке запусти с внешнего диска <code>_Набор для ПК\\Проверка ПК.cmd</code> — отчёт ляжет в ту же папку «Отчёты», и оба будут видны здесь.</p>'+
+   (reports?'<h3>Отчёты</h3>'+reports:'')+'</section>'+
+   '<section class="group"><div class="spread"><h2>Набор программ</h2><small class="muted">'+have+' из '+total+'</small></div>'+
+   (kit.Dir?'<p>Папка: <code>'+esc(kit.Dir)+'</code></p><div class="buttons">'+button('kit','','Скачать недостающее','btn hot')+button('kitupdate','','Проверить обновления','btn')+button('openkit','','Открыть папку','see')+'</div>':
+    '<p class="note">'+esc(kit.DirErr||'')+' Набор складывается в основное хранилище, удобнее всего на внешнем диске.</p><div class="buttons">'+button('vaultadd','','Добавить хранилище','btn hot')+'</div>')+
+   '<p class="muted">Только официальные источники: Microsoft, авторы программ, GitHub и SourceForge. Обновление скачивает файл, только если у источника вышла новая версия.</p>'+
+   '<div class="spread"><h3>Библиотеки для игр</h3>'+(kit.Dir?button('kitinstall','','Установить всё','btn hot'):'')+'</div>'+
+   '<p class="muted">«Установить всё» по очереди ставит скачанное в тихом режиме, с одним запросом прав администратора. Уже установленные версии установщики пропускают. Журнал — <code>установка.log</code>.</p>'+group('Библиотеки')+
+   '<h3>Диагностика</h3>'+group('Диагностика')+'<h3>Ещё полезное</h3>'+group('Ссылки')+'</section>';
+ }
+ function drawKit(){
+  $('content').innerHTML=kitHTML();
+  if(native)setTimeout(()=>loadKit(8),0);
+ }
+ async function loadKit(tries){
+  if(!$('content')||$('section').textContent!=='БИБЛИОТЕКИ И ДИАГНОСТИКА')return;
+  if(controller){if(tries>0)setTimeout(()=>loadKit(tries-1),400);return}
+  const ev=await run('kitinfo','',{quiet:true});
+  if(ev?.kit&&$('section').textContent==='БИБЛИОТЕКИ И ДИАГНОСТИКА'){kit=ev.kit;$('content').innerHTML=kitHTML()}
+ }
  function setup(){
-  $('pcBadge').innerHTML=native?'<span>Windows · 1.2</span><button type="button" id="vaultOpen">Хранилища</button>':projectLink();
+  $('pcBadge').innerHTML=native?'<span>Windows · 1.3</span><button type="button" id="vaultOpen">Хранилища</button>':projectLink();
   $('pcBadge').title=hint;
   if(!native)return;
   $('scanOpen').hidden=false;$('scanOpen').onclick=scanDialog;
@@ -282,5 +318,5 @@ function makePC({esc,link,game,games,redraw,showGame,active,toast,confirmIt,moda
   }
   run(op,id,{index,backup});
  });
- return {setup,panel,launch,loaded,native,hint,installed:id=>!!slot(id).Root,last:id=>slot(id).LastPlayed||0};
+ return {setup,panel,launch,loaded,drawKit,native,hint,installed:id=>!!slot(id).Root,last:id=>slot(id).LastPlayed||0};
 }

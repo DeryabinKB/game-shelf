@@ -17,7 +17,8 @@ const paths={
  disk:'M3 4h15l3 3v14H3z M7 4v6h9V4 M7 21v-7h10v7',
  download:'M4 15v5h16v-5 M12 3v12 M6 9l6 6 6-6',
  edit:'M3 21l5-1L21 7l-4-4L4 16z M14 6l4 4',
- more:'M5 11h1v1H5z M12 11h1v1h-1z M19 11h1v1h-1z'
+ more:'M5 11h1v1H5z M12 11h1v1h-1z M19 11h1v1h-1z',
+ pc:'M3 4h18v12H3z M8 20h8 M12 16v4'
 };
 const svg=n=>'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+paths[n]+'"/></svg>';
 const btn=(act,t,id='',cls='',tip='')=>'<button type="button" class="'+cls+'" data-act="'+act+'" data-id="'+esc(id)+'"'+(tip?' title="'+esc(tip)+'" aria-label="'+esc(tip)+'"':'')+'>'+t+'</button>';
@@ -88,7 +89,8 @@ function persist(next,msg,allowDamaged=false){
 function change(fn,msg){
  const next=structuredClone(db);fn(next);return persist(next,msg);
 }
-const tabs=[['games','Игры'],['mods','Моды и DLC'],['kit','Для HDD']];
+const tabs=[['games','Игры'],['mods','Моды и DLC'],['kit','Для HDD'],['pc','Для ПК']];
+const page=()=>tab==='kit'||tab==='pc';
 function closeRail(){document.body.classList.remove('rail');$('shade').hidden=true}
 function navigate(t,l=list){
  tab=t;list=l;closeRail();resetFilters();redraw();window.scrollTo(0,0);
@@ -104,13 +106,14 @@ function redraw(){
  const menu=tabs.map(([key,label])=>btn('tab',svg(key)+label,key,tab===key?'on':'')).join('');
  $('tabs').innerHTML=$('mobileTabs').innerHTML=menu;
  const lists=[{id:'all',name:'Все игры'},...db.lists];
- $('lists').innerHTML=lists.map(l=>btn('list',svg(l.id==='fav'?'star':'folder')+'<span>'+esc(l.name)+'</span><b>'+db.games.filter(g=>l.id==='all'||g.lists.includes(l.id)).length+'</b>',l.id,list===l.id&&tab!=='kit'?'on':'')).join('');
+ $('lists').innerHTML=lists.map(l=>btn('list',svg(l.id==='fav'?'star':'folder')+'<span>'+esc(l.name)+'</span><b>'+db.games.filter(g=>l.id==='all'||g.lists.includes(l.id)).length+'</b>',l.id,list===l.id&&!page()?'on':'')).join('');
  $('mobileList').innerHTML=lists.map(l=>opt(l.id,l.name,list)).join('');
- $('section').textContent=tab==='kit'?'ОФЛАЙН-АРХИВ':tab==='mods'?'МОДЫ И ДОПОЛНЕНИЯ':'БИБЛИОТЕКА';
- $('heading').textContent=tab==='kit'?'Для HDD':listName();
- $('count').textContent=tab==='kit'?KIT.length:tab==='mods'?count:games.length;
+ $('section').textContent=tab==='pc'?'БИБЛИОТЕКИ И ДИАГНОСТИКА':tab==='kit'?'ОФЛАЙН-АРХИВ':tab==='mods'?'МОДЫ И ДОПОЛНЕНИЯ':'БИБЛИОТЕКА';
+ $('heading').textContent=tab==='pc'?'Для ПК':tab==='kit'?'Для HDD':listName();
+ $('count').textContent=tab==='pc'?'':tab==='kit'?KIT.length:tab==='mods'?count:games.length;
  $('storage').textContent=damaged?'Ошибка копии · восстанови данные':disk?'●  На этом устройстве':'Временный режим · делай копии';
- $('filters').hidden=$('add').hidden=$('listBar').hidden=tab==='kit';
+ $('filters').hidden=$('add').hidden=$('listBar').hidden=page();
+ $('count').hidden=tab==='pc';
  $('editList').hidden=['all','fav'].includes(list);
  $('share').disabled=!games.length;
  $('add').textContent=tab==='games'?'+ Игра':'+ Мод';
@@ -142,6 +145,7 @@ function modRow(g,m){
 }
 function drawResults(){
  if(tab==='kit')return drawKit();
+ if(tab==='pc'){$('info').hidden=true;$('content').className='groups';return pc.drawKit()}
  const input=normalize($('q').value),tokens=input.split(' ').filter(Boolean);
  const f=$('genre').value,s=$('source').value,order=$('order').value;
  const matches=t=>tokens.every(w=>t.includes(w));
@@ -342,7 +346,7 @@ function dataDialog(){
  '<div class="buttons">'+btn('backup','Скачать JSON','','btn hot')+'<label class="btn">Открыть JSON<input type="file" id="restore" accept=".json" hidden></label></div>'+
  '<p class="muted">JSON содержит все заметки и твои данные о модах. Для друзей нажми «Поделиться» на нужном списке.</p>'+
  (pc.native?'<p>Для работы без сети запусти GameShelf.exe. Установленные игры могут требовать входа в магазин.</p>':'<h3>Как открыть без сети</h3><p>Сохрани ссылку в закладках и проверь повторный запуск после отключения сети.</p>')+
- '<h3>О приложении</h3><p class="muted">Игровая полка 1.2 · Каталог за декабрь 2026 г. Изображения игр со страниц Steam. Наличие ссылки не гарантирует работу игры без сети.</p>'+(pc.native?'<details><summary>Лицензии компонентов</summary><pre id="licenses"></pre></details>':'')+btn('defaults','Восстановить начальный каталог','','danger'));
+ '<h3>О приложении</h3><p class="muted">Игровая полка 1.3 · Каталог за декабрь 2026 г. Изображения игр со страниц Steam. Наличие ссылки не гарантирует работу игры без сети.</p>'+(pc.native?'<details><summary>Лицензии компонентов</summary><pre id="licenses"></pre></details>':'')+btn('defaults','Восстановить начальный каталог','','danger'));
  if(pc.native)fetch('/NOTICE.txt').then(r=>r.text()).then(s=>{if($('licenses'))$('licenses').textContent=s}).catch(()=>{});
  $('restore').onchange=async e=>{
   const file=e.target.files[0];if(!file)return;
@@ -436,7 +440,7 @@ function click(e){
  switch(act){
  case 'close':b.closest('dialog').close();break;
  case 'tab':navigate(id);break;
- case 'list':navigate(tab==='kit'?'games':tab,id);break;
+ case 'list':navigate(page()?'games':tab,id);break;
  case 'everywhere':list='all';$('genre').value='';redraw();break;
  case 'view':case 'viewMods':showGame(id,act==='viewMods');break;
  case 'editGame':editGame(id);break;
